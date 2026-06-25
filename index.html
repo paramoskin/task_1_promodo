@@ -1,0 +1,583 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Простой Помодоро Таймер</title>
+    <style>
+        :root {
+            --bg-color: #0f111a;
+            --panel-bg: #151824;
+            --border-color: #24293e;
+            --text-main: #e1e4ea;
+            --text-muted: #62687f;
+            --accent: #2563eb; 
+            --accent-hover: #3b82f6;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 950px;
+            display: grid;
+            grid-template-columns: 1fr 1.3fr;
+            gap: 20px;
+        }
+
+        @media (max-width: 768px) {
+            .container { grid-template-columns: 1fr; }
+        }
+
+        .panel {
+            background: var(--panel-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 24px;
+            display: flex;
+            flex-direction: column;
+            position: relative;
+        }
+
+        .timer-section {
+            align-items: center;
+            text-align: center;
+            justify-content: space-between;
+            min-height: 460px;
+        }
+
+        .status-badge {
+            padding: 4px 12px;
+            border-radius: 6px;
+            font-size: 0.8rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            background: #1e293b;
+            color: #38bdf8;
+            border: 1px solid #334155;
+        }
+        
+        .status-badge.break-mode {
+            background: #064e3b;
+            color: #34d399;
+            border-color: #065f46;
+        }
+
+        /* ПЕРЕКИДНЫЕ ЧАСЫ (FLIP ANIMATION) */
+        .flip-clock {
+            display: flex;
+            gap: 8px;
+            margin: 25px 0;
+            cursor: pointer;
+        }
+
+        .flip-card {
+            position: relative;
+            background: #1e2235;
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            padding: 10px 16px;
+            font-size: 4.5rem;
+            font-weight: 700;
+            color: #fff;
+            min-width: 100px;
+            text-align: center;
+            font-variant-numeric: tabular-nums;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+            overflow: hidden;
+        }
+
+        /* Линия посередине карточки, как на реальных перекидных часах */
+        .flip-card::after {
+            content: '';
+            position: absolute;
+            left: 0;
+            top: 50%;
+            width: 100%;
+            height: 1px;
+            background: rgba(0, 0, 0, 0.4);
+            z-index: 2;
+        }
+
+        /* Сама анимация перелистывания */
+        .flip-animate {
+            animation: flipDown 0.3s ease-in-out;
+        }
+
+        @keyframes flipDown {
+            0% { transform: rotateX(0deg); opacity: 1; }
+            50% { transform: rotateX(-90deg); opacity: 0.5; background: #151824; }
+            100% { transform: rotateX(0deg); opacity: 1; }
+        }
+
+        /* МОДАЛКА НАСТРОЙКИ */
+        .time-modal {
+            display: none;
+            position: absolute;
+            top: 50px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: #1e2235;
+            border: 1px solid #3b82f6;
+            border-radius: 12px;
+            padding: 16px;
+            z-index: 10;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.6);
+            width: 260px;
+        }
+
+        .inputs-row {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            margin-bottom: 14px;
+        }
+
+        .time-box {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .time-box span {
+            font-size: 0.7rem;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            margin-top: 4px;
+        }
+
+        .num-input {
+            width: 70px;
+            background: #11131e;
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            color: #fff;
+            font-size: 1.8rem;
+            font-weight: 700;
+            text-align: center;
+            padding: 4px;
+            outline: none;
+        }
+
+        .num-input::-webkit-outer-spin-button,
+        .num-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+
+        .modal-buttons { display: flex; gap: 8px; }
+        .modal-btn { padding: 6px 12px; font-size: 0.8rem; border-radius: 6px; flex: 1; }
+
+        /* Кнопки управления */
+        .btn-group {
+            display: flex;
+            gap: 10px;
+            width: 100%;
+            margin-top: 20px;
+        }
+
+        button {
+            padding: 12px 16px;
+            border-radius: 8px;
+            border: none;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        button:active { transform: scale(0.95); }
+        .btn-main { background: var(--accent); color: #fff; flex: 2; }
+        .btn-main:hover { background: var(--accent-hover); }
+        .btn-sub { background: #1f2335; color: var(--text-main); flex: 1; border: 1px solid var(--border-color); }
+
+        .task-input-box {
+            width: 100%;
+            margin-top: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .input-field {
+            background: #1c1f30;
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            color: #fff;
+            padding: 10px 12px;
+            outline: none;
+            font-size: 0.9rem;
+            width: 100%;
+        }
+        .input-field:focus { border-color: var(--accent); }
+
+        /* СПИСОК ДЕЛ */
+        .list-scroll {
+            overflow-y: auto;
+            max-height: 380px;
+            padding-right: 4px;
+        }
+
+        .list-scroll::-webkit-scrollbar { width: 4px; }
+        .list-scroll::-webkit-scrollbar-thumb { background: var(--border-color); }
+
+        .group-header {
+            font-size: 0.75rem;
+            text-transform: uppercase;
+            color: var(--text-muted);
+            margin: 16px 0 8px 0;
+            border-bottom: 1px solid var(--border-color);
+            padding-bottom: 4px;
+        }
+
+        .log-item {
+            background: #191c2b;
+            padding: 12px;
+            border-radius: 6px;
+            margin-bottom: 8px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-left: 3px solid #4b5563;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        .log-item:hover {
+            transform: translateX(4px);
+            background: #1f2337;
+            border-left-width: 6px;
+        }
+
+        .log-item.work-type { border-left-color: var(--accent); }
+        .log-item.break-type { border-left-color: #10b981; }
+
+        .log-details h4 { font-size: 0.9rem; font-weight: 500; }
+        .log-details p { font-size: 0.75rem; color: var(--text-muted); margin-top: 2px; }
+        .log-meta { text-align: right; font-size: 0.8rem; }
+        
+        .hint-text {
+            font-size: 0.75rem;
+            color: #38bdf8;
+            margin-bottom: 10px;
+            display: block;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <!-- ЛЕВАЯ ПАНЕЛЬ: ТАЙМЕР -->
+    <div class="panel timer-section">
+        <div class="status-badge" id="current-mode">Фокус</div>
+        
+        <div class="time-picker-container">
+            <!-- Перекидные часы -->
+            <div class="flip-clock" id="clock-trigger" title="Нажмите, чтобы настроить время">
+                <div class="flip-card" id="card-mins">25</div>
+                <div style="font-size: 4.5rem; font-weight:700; color:var(--text-muted)">:</div>
+                <div class="flip-card" id="card-secs">00</div>
+            </div>
+            
+            <!-- Настройка времени -->
+            <div class="time-modal" id="time-setup-modal">
+                <div style="font-size:0.85rem; margin-bottom:12px;">Указать время</div>
+                <div class="inputs-row">
+                    <div class="time-box">
+                        <input type="number" id="modal-mins" class="num-input" min="0" max="180" value="25">
+                        <span>Мин</span>
+                    </div>
+                    <div style="font-size:1.8rem; color:var(--text-muted)">:</div>
+                    <div class="time-box">
+                        <input type="number" id="modal-secs" class="num-input" min="0" max="59" value="00">
+                        <span>Сек</span>
+                    </div>
+                </div>
+                <div class="modal-buttons">
+                    <button class="modal-btn btn-main" id="modal-save">ОК</button>
+                    <button class="modal-btn btn-sub" id="modal-close">Отмена</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="btn-group">
+            <button class="btn-main" id="start-trigger">Старт</button>
+            <button class="btn-sub" id="reset-trigger">Сбросить</button>
+        </div>
+
+        <div class="task-input-box">
+            <input type="text" id="task-title-input" class="input-field" placeholder="Чем будешь заниматься?">
+            <select id="task-cat-input" class="input-field">
+                <option value="Работа">Работа / Дела</option>
+                <option value="Учёба">Учёба / Книги</option>
+                <option value="Дом">Домашние дела</option>
+                <option value="Отдых">Перерыв / Отдых</option>
+            </select>
+        </div>
+    </div>
+
+    <!-- ПРАВАЯ ПАНЕЛЬ: СПИСОК ДЕЛ -->
+    <div class="panel">
+        <h3 style="margin-bottom: 4px; font-weight: 600;">Выбери готовое дело или посмотри лог</h3>
+        <span class="hint-text">💡 Нажми на любую карточку ниже, чтобы мгновенно настроить таймер под неё!</span>
+        
+        <div class="controls-stack" style="display: flex; flex-direction: column; gap: 12px; margin-bottom: 16px;">
+            <input type="text" id="search-field" class="input-field" placeholder="🔍 Быстрый поиск в списке...">
+            
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                <select id="filter-select" class="input-field">
+                    <option value="all">Все категории</option>
+                    <option value="Работа">Работа</option>
+                    <option value="Учёба">Учёба</option>
+                    <option value="Дом">Дом</option>
+                    <option value="Отдых">Отдых</option>
+                </select>
+                <select id="group-select" class="input-field">
+                    <option value="none">Без группировки</option>
+                    <option value="category">Группировать по категориям</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="list-scroll" id="log-render-target"></div>
+    </div>
+</div>
+
+<script>
+    // Простые, понятные человеку активности с предустановленным временем (в секундах)
+    let historyData = [
+        { id: 1, title: "Уборка на рабочем столе и выкидывание мусора", category: "Дом", type: "Фокус", durationSeconds: 15 * 60, timestamp: new Date() },
+        { id: 2, title: "Разбор рабочей почты и ответов на сообщения", category: "Работа", type: "Фокус", durationSeconds: 25 * 60, timestamp: new Date() },
+        { id: 3, title: "Помыть накопившуюся посуду на кухне", category: "Дом", type: "Фокус", durationSeconds: 20 * 60, timestamp: new Date() },
+        { id: 4, title: "Полистать ленту новостей и размять ноги", category: "Отдых", type: "Перерыв", durationSeconds: 10 * 60, timestamp: new Date() },
+        { id: 5, title: "Чтение полезной книги или статьи", category: "Учёба", type: "Фокус", durationSeconds: 45 * 60, timestamp: new Date() },
+        { id: 6, title: "Заполнение скучных отчетов и таблиц", category: "Работа", type: "Фокус", durationSeconds: 30 * 60, timestamp: new Date() }
+    ];
+
+    let countdownInterval = null;
+    let timerRunning = false;
+    let currentMode = "Фокус";
+    let totalSeconds = 25 * 60; 
+
+    // DOM
+    const cardMins = document.getElementById('card-mins');
+    const cardSecs = document.getElementById('card-secs');
+    const clockTrigger = document.getElementById('clock-trigger');
+    const timeModal = document.getElementById('time-setup-modal');
+    const modalMins = document.getElementById('modal-mins');
+    const modalSecs = document.getElementById('modal-secs');
+    const modalSave = document.getElementById('modal-save');
+    const modalClose = document.getElementById('modal-close');
+    const modeBadge = document.getElementById('current-mode');
+    const startBtn = document.getElementById('start-trigger');
+    const resetBtn = document.getElementById('reset-trigger');
+    const logContainer = document.getElementById('log-render-target');
+
+    const searchField = document.getElementById('search-field');
+    const filterSelect = document.getElementById('filter-select');
+    const groupSelect = document.getElementById('group-select');
+    const taskTitleInput = document.getElementById('task-title-input');
+    const taskCatInput = document.getElementById('task-cat-input');
+
+    // Обновление интерфейса часов с триггером перелистывания бумажных карточек
+    function refreshDisplay(forceNoAnimate = false) {
+        const m = Math.floor(totalSeconds / 60).toString().padStart(2, '0');
+        const s = (totalSeconds % 60).toString().padStart(2, '0');
+        
+        if (cardMins.textContent !== m) {
+            cardMins.textContent = m;
+            if (!forceNoAnimate) animateCard(cardMins);
+        }
+        if (cardSecs.textContent !== s) {
+            cardSecs.textContent = s;
+            if (!forceNoAnimate) animateCard(cardSecs);
+        }
+    }
+
+    function animateCard(card) {
+        card.classList.remove('flip-animate');
+        void card.offsetWidth; 
+        card.classList.add('flip-animate');
+    }
+
+    // Открытие модалки ручного ввода
+    clockTrigger.addEventListener('click', () => {
+        if (timerRunning) return; 
+        modalMins.value = Math.floor(totalSeconds / 60);
+        modalSecs.value = totalSeconds % 60;
+        timeModal.style.display = 'block';
+    });
+
+    modalClose.addEventListener('click', () => { timeModal.style.display = 'none'; });
+
+    modalSave.addEventListener('click', () => {
+        let mins = parseInt(modalMins.value) || 0;
+        let secs = parseInt(modalSecs.value) || 0;
+        totalSeconds = (mins * 60) + secs;
+        timeModal.style.display = 'none';
+        refreshDisplay(true);
+    });
+
+    // Функция автозаполнения при клике на активность из списка
+    function autoFillTask(title, category, seconds) {
+        if (timerRunning) return; // блокируем, если таймер запущен
+        taskTitleInput.value = title;
+        taskCatInput.value = category;
+        totalSeconds = seconds;
+        refreshDisplay(true);
+    }
+
+    // Логика кнопок таймера
+    function toggleTimer() {
+        if (timerRunning) {
+            clearInterval(countdownInterval);
+            startBtn.textContent = "Старт";
+            startBtn.style.background = "var(--accent)";
+        } else {
+            timeModal.style.display = 'none';
+            countdownInterval = setInterval(() => {
+                if (totalSeconds > 0) {
+                    totalSeconds--;
+                    refreshDisplay();
+                } else {
+                    handleSessionEnd();
+                }
+            }, 1000);
+            startBtn.textContent = "Пауза";
+            startBtn.style.background = "#ef4444";
+        }
+        timerRunning = !timerRunning;
+    }
+
+    function resetTimer() {
+        clearInterval(countdownInterval);
+        timerRunning = false;
+        currentMode = "Фокус";
+        totalSeconds = 25 * 60;
+        modeBadge.textContent = "Фокус";
+        modeBadge.classList.remove('break-mode');
+        startBtn.textContent = "Старт";
+        startBtn.style.background = "var(--accent)";
+        refreshDisplay(true);
+    }
+
+    function handleSessionEnd() {
+        clearInterval(countdownInterval);
+        timerRunning = false;
+
+        const cleanTitle = taskTitleInput.value.trim();
+        const fallbackTitle = currentMode === "Фокус" ? "Какое-то дело" : "Отдых";
+        
+        const loggedSession = {
+            id: Date.now(),
+            title: cleanTitle || fallbackTitle,
+            category: taskCatInput.value,
+            type: currentMode,
+            durationSeconds: (parseInt(modalMins.value) || 25) * 60,
+            timestamp: new Date()
+        };
+
+        historyData.unshift(loggedSession);
+        taskTitleInput.value = "";
+
+        if (currentMode === "Фокус") {
+            currentMode = "Перерыв";
+            totalSeconds = 5 * 60;
+            taskCatInput.value = "Отдых";
+            modeBadge.classList.add('break-mode');
+        } else {
+            currentMode = "Фокус";
+            totalSeconds = 25 * 60;
+            taskCatInput.value = "Работа";
+            modeBadge.classList.remove('break-mode');
+        }
+
+        modeBadge.textContent = currentMode;
+        startBtn.textContent = "Старт";
+        startBtn.style.background = "var(--accent)";
+        refreshDisplay(true);
+        renderLog();
+    }
+
+    // Рендер и фильтрация списка
+    function renderLog() {
+        logContainer.innerHTML = "";
+
+        let data = historyData.filter(item => {
+            const matchSearch = item.title.toLowerCase().includes(searchField.value.toLowerCase());
+            const matchFilter = filterSelect.value === 'all' || item.category === filterSelect.value;
+            return matchSearch && matchFilter;
+        });
+
+        const groupCriteria = groupSelect.value;
+
+        if (groupCriteria === 'none') {
+            data.forEach(item => logContainer.appendChild(buildItemDOM(item)));
+        } else {
+            const groups = {};
+            data.forEach(item => {
+                const key = item.category;
+                if (!groups[key]) groups[key] = [];
+                groups[key].push(item);
+            });
+
+            for (const [groupTitle, items] of Object.entries(groups)) {
+                const header = document.createElement('div');
+                header.className = 'group-header';
+                header.textContent = `${groupTitle} (${items.length})`;
+                logContainer.appendChild(header);
+
+                items.forEach(item => logContainer.appendChild(buildItemDOM(item)));
+            }
+        }
+    }
+
+    function buildItemDOM(item) {
+        const div = document.createElement('div');
+        div.className = `log-item ${item.type === 'Фокус' ? 'work-type' : 'break-type'}`;
+        
+        // Вешаем событие клика на карточку для мгновенного автозаполнения
+        div.addEventListener('click', () => {
+            autoFillTask(item.title, item.category, item.durationSeconds);
+        });
+
+        const displayMins = Math.floor(item.durationSeconds / 60);
+
+        div.innerHTML = `
+            <div class="log-details">
+                <h4>${item.title}</h4>
+                <p>Категория: <strong>${item.category}</strong></p>
+            </div>
+            <div class="log-meta">
+                <strong>${displayMins} мин</strong>
+                <div style="font-size:0.7rem; color:var(--text-muted);">${item.type}</div>
+            </div>
+        `;
+        return div;
+    }
+
+    startBtn.addEventListener('click', toggleTimer);
+    resetBtn.addEventListener('click', resetTimer);
+    searchField.addEventListener('input', renderLog);
+    filterSelect.addEventListener('change', renderLog);
+    groupSelect.addEventListener('change', renderLog);
+
+    // Старт
+    refreshDisplay(true);
+    renderLog();
+</script>
+
+</body>
+</html>
